@@ -37,6 +37,9 @@ yarn-error.log*
 # vercel
 .vercel
 
+# 外部（公開リポジトリ）には見せない内部メモ
+/内部見積もり.md
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts
