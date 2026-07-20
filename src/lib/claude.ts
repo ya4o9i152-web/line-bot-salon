@@ -28,7 +28,7 @@ export async function classifyCategory(
   categories: string[]
 ): Promise<string | null> {
   const response = await client.messages.create({
-    model: "claude-sonnet-5",
+    model: "claude-haiku-4-5",
     max_tokens: 256,
     thinking: { type: "disabled" },
     system:

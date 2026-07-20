@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:webhook": "node --env-file=.env.local scripts/test-webhook-latency.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.112.3",

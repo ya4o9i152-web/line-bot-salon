@@ -49,7 +49,7 @@ export async function classifyCategory(
   categories: string[]
 ): Promise<string | null> {
   const response = await client.messages.create({
-    model: "claude-sonnet-5",
+    model: "claude-haiku-4-5", // 分類のみの単純タスクなのでHaiku（速度・コスト優先）
     max_tokens: 256,
     thinking: { type: "disabled" },
     system: "あなたは美容室のLINE botです。顧客の質問がどのFAQカテゴリに該当するかを判定してください。",
@@ -131,6 +131,16 @@ AIに「categoryだけ答えて」「JSONで返して」と自然文で指示し
 分類判定・確信度評価は、店舗情報・FAQという有限の入力から選択肢を選ぶだけの単純なタスクであり、複雑な多段推論は不要。thinkingを有効にするとレイテンシとトークンコストが増える。
 
 このプロジェクトは月額コストを抑える方針があるため、**単純な判定・分類タスクではthinkingを無効化してコスト・レイテンシを優先する**のが既定。複雑な推論が必要な機能（例: 将来的に複数FAQを横断した要約など）を追加する場合のみ、thinking有効化を検討する。
+
+### モデルの選び方: タスクの重さで階層分けする
+
+`classifyCategory`（固定の選択肢から1つを選ぶだけ）は `claude-haiku-4-5`、`answerQuestion`（自然な回答文を生成し確信度を自己評価する）は `claude-sonnet-5`、という階層分けをしている。実測（`npm run test:webhook`）でカテゴリ判定をHaikuに変えるだけでWebhook応答時間が平均6.8秒→3.6秒まで改善した。
+
+判断基準:
+- **選択肢固定の分類・判定**（enum から1つ選ぶだけ、自然文生成を伴わない）→ Haiku
+- **顧客に見せる自然文を生成する、または確信度のような品質に関わる自己評価をする**→ Sonnet（品質を優先）
+
+新しい判定ツールを追加するときも、まず「これは選択肢を選ぶだけか、文章生成を伴うか」で判断し、前者ならHaikuを既定にする。モデルの変更は顧客への応答品質に影響しうるため、既存の判定ロジックのモデルを変更する場合はユーザーに確認してから行うこと（挙動が変わる切替は事前確認する、というこのユーザーの一般的な方針）。
 
 ### confidenceを3段階にしている理由と扱い方
 

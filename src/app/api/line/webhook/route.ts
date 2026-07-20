@@ -1,5 +1,5 @@
 import { messagingApi, validateSignature, webhook } from "@line/bot-sdk";
-import { getStoreContext, getFaqsByCategory, logConversation } from "@/lib/supabase";
+import { getStoreContext, filterFaqsByCategory, logConversation } from "@/lib/supabase";
 import { classifyCategory, answerQuestion } from "@/lib/claude";
 
 const channelSecret = process.env.LINE_CHANNEL_SECRET!;
@@ -54,12 +54,12 @@ async function handleEvent(event: webhook.Event) {
 
   try {
     // カテゴリ判定
-    const { storeInfo, faqs } = await getStoreContext();
-    const categories = [...new Set(faqs.map((faq) => faq.category).filter((c): c is string => !!c))];
+    const storeContext = await getStoreContext();
+    const categories = [...new Set(storeContext.faqs.map((faq) => faq.category).filter((c): c is string => !!c))];
     category = await classifyCategory(question, categories);
 
-    // FAQ検索
-    const context = await getFaqsByCategory(storeInfo, category);
+    // FAQ検索（取得済みのFAQをカテゴリで絞り込むだけ。DBへの再問い合わせはしない）
+    const context = filterFaqsByCategory(storeContext, category);
 
     // Claude回答生成
     const result = await answerQuestion(question, context);

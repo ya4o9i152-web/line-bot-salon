@@ -68,19 +68,17 @@ export async function getStoreContext(): Promise<StoreContext> {
   return { storeInfo, faqs: faqsRes.data, menuItems };
 }
 
-export async function getFaqsByCategory(
-  storeInfo: StoreContext["storeInfo"],
+// getStoreContext()で取得済みのFAQを絞り込むだけ。DBへの再問い合わせはしない
+// （以前はSupabaseに再度問い合わせていたが、Webhookの応答速度改善のため撤廃した）。
+export function filterFaqsByCategory(
+  context: StoreContext,
   category: string | null
-): Promise<StoreContext> {
-  const query = supabase.from("faqs").select("question, answer, category");
-  const [{ data, error }, menuItems] = await Promise.all([
-    category ? await query.eq("category", category) : await query,
-    getMenuItems(),
-  ]);
-
-  if (error) throw error;
-
-  return { storeInfo, faqs: data, menuItems };
+): StoreContext {
+  if (!category) return context;
+  return {
+    ...context,
+    faqs: context.faqs.filter((faq) => faq.category === category),
+  };
 }
 
 // ---- 管理画面: FAQ ----
