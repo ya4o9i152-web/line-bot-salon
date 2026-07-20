@@ -1,5 +1,5 @@
 import { messagingApi, validateSignature, webhook } from "@line/bot-sdk";
-import { getStoreContext, getFaqsByCategory } from "@/lib/supabase";
+import { getStoreContext, getFaqsByCategory, logConversation } from "@/lib/supabase";
 import { classifyCategory, answerQuestion } from "@/lib/claude";
 
 const channelSecret = process.env.LINE_CHANNEL_SECRET!;
@@ -19,24 +19,44 @@ async function replyFallback(replyToken: string, text: string) {
   }
 }
 
+function logAsync(entry: {
+  line_user_id: string | null;
+  question: string;
+  answer: string;
+  confidence: string | null;
+  category: string | null;
+}) {
+  logConversation(entry).catch((error) =>
+    console.error("[line-webhook] failed to log conversation", error)
+  );
+}
+
 async function handleEvent(event: webhook.Event) {
   if (event.type !== "message" || !event.replyToken) return;
 
+  const lineUserId = event.source?.userId ?? null;
+
   if (event.message.type !== "text") {
-    await replyFallback(
-      event.replyToken,
-      "申し訳ございません、テキストでのご質問にのみ対応しております。"
-    );
+    const answer = "申し訳ございません、テキストでのご質問にのみ対応しております。";
+    await replyFallback(event.replyToken, answer);
+    logAsync({
+      line_user_id: lineUserId,
+      question: "（テキスト以外のメッセージ）",
+      answer,
+      confidence: null,
+      category: null,
+    });
     return;
   }
 
   const question = event.message.text;
+  let category: string | null = null;
 
   try {
     // カテゴリ判定
     const { storeInfo, faqs } = await getStoreContext();
     const categories = [...new Set(faqs.map((faq) => faq.category).filter((c): c is string => !!c))];
-    const category = await classifyCategory(question, categories);
+    category = await classifyCategory(question, categories);
 
     // FAQ検索
     const context = await getFaqsByCategory(storeInfo, category);
@@ -45,20 +65,26 @@ async function handleEvent(event: webhook.Event) {
     const result = await answerQuestion(question, context);
 
     if (result.confidence === "low") {
+      const answer = "担当者に確認して改めてご連絡いたします。";
       await client.replyMessage({
         replyToken: event.replyToken,
-        messages: [
-          { type: "text", text: "担当者に確認して改めてご連絡いたします。" },
-        ],
+        messages: [{ type: "text", text: answer }],
       });
       await client.pushMessage({
         to: ownerUserId,
         messages: [
           {
             type: "text",
-            text: `【確信度: 低】\nお客様: ${event.source?.userId}\n内容: ${question}`,
+            text: `【確信度: 低】\nお客様: ${lineUserId}\n内容: ${question}`,
           },
         ],
+      });
+      logAsync({
+        line_user_id: lineUserId,
+        question,
+        answer,
+        confidence: result.confidence,
+        category,
       });
       return;
     }
@@ -67,12 +93,24 @@ async function handleEvent(event: webhook.Event) {
       replyToken: event.replyToken,
       messages: [{ type: "text", text: result.answer }],
     });
+    logAsync({
+      line_user_id: lineUserId,
+      question,
+      answer: result.answer,
+      confidence: result.confidence,
+      category,
+    });
   } catch (error) {
     console.error("[line-webhook] failed to handle event", error);
-    await replyFallback(
-      event.replyToken,
-      "申し訳ございません、時間をおいて再度お試しください。"
-    );
+    const answer = "申し訳ございません、時間をおいて再度お試しください。";
+    await replyFallback(event.replyToken, answer);
+    logAsync({
+      line_user_id: lineUserId,
+      question,
+      answer,
+      confidence: null,
+      category,
+    });
   }
 }
 

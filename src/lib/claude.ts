@@ -81,6 +81,14 @@ ${Object.entries(context.storeInfo)
   .map(([key, value]) => `- ${key}: ${value}`)
   .join("\n")}
 
+## メニュー
+${context.menuItems
+  .map(
+    (item) =>
+      `- ${item.name}: ${item.price}円${item.note ? `（${item.note}）` : ""}`
+  )
+  .join("\n")}
+
 ## FAQ
 ${context.faqs
   .map((faq) => `- Q: ${faq.question}\n  A: ${faq.answer}`)
